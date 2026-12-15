@@ -18,7 +18,8 @@ model User {
   name String
   surname String
   passwordHash String
-  profilePhotoUrl String?
+  // S3 object key (not a URL): the API turns it into a short-lived signed URL.
+  profilePhotoKey String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -50,7 +51,14 @@ model Cat {
   birthDate DateTime?
   sex Sex?
   description String?
+  // Care info a sitter needs on the first visit.
+  feedingInstructions String?
+  medication String?
+  vetName String?
+  vetPhone String?
+  temperament String?
+  // S3 object key (not a URL): the API turns it into a short-lived signed URL.
+  photoKey String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
-  photoUrl String?
 }

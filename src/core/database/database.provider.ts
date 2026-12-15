@@ -20,10 +20,9 @@ export const DatabaseProvider: Provider = {
       logger.log('Database connection was successfull...');
       return client;
     } catch (error) {
-      logger.error(
-        'CRITICAL: Failed to connect to the database. Halting startup.',
-        error,
-      );
+      logger.error('CRITICAL: Failed to connect to the database. Halting startup.', error);
+      // Fail fast: returning undefined here would let the app boot and crash on the first query.
+      throw error;
     }
   },
 };

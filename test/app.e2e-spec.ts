@@ -1,29 +1,21 @@
-import { Test, TestingModule } from '@nestjs/testing';
-import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { App } from 'supertest/types';
-import { AppModule } from './../src/app.module';
 
-describe('AppController (e2e)', () => {
-  let app: INestApplication<App>;
+const api = request('http://127.0.0.1:3100');
 
-  beforeEach(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-
-    app = moduleFixture.createNestApplication();
-    await app.init();
+describe('App (e2e)', () => {
+  it('GET /health is public and checks the database', async () => {
+    await api.get('/health').expect(200).expect({ status: 'ok' });
   });
 
-  it('/ (GET)', () => {
-    return request(app.getHttpServer())
-      .get('/')
-      .expect(200)
-      .expect('Hello World!');
+  it('rejects unauthenticated access to protected routes', async () => {
+    await api.get('/users/me').expect(401);
   });
 
-  afterEach(async () => {
-    await app.close();
+  it('rejects unauthenticated upload presign requests', async () => {
+    await api.post('/uploads/presign').expect(401);
+  });
+
+  it('validates the register payload', async () => {
+    await api.post('/auth/register').send({ email: 'not-an-email' }).expect(400);
   });
 });

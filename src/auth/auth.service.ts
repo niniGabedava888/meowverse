@@ -57,7 +57,7 @@ export class AuthService {
     if (!user) {
       throw new UnauthorizedException('Email or password is incorrect!');
     }
-    const { passwordHash, ...safeUser } = user;
+    const { passwordHash, profilePhotoKey, ...safeUser } = user;
 
     const passwordMatches = await argon2.verify(user.passwordHash, password);
     if (!passwordMatches) {

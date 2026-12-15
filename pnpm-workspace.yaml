@@ -1,5 +1,6 @@
 allowBuilds:
   '@prisma/engines': false
+  '@scarf/scarf': false
   argon2: false
   node-base64: false
   prisma: false
