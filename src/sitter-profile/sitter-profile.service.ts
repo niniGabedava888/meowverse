@@ -18,22 +18,23 @@ export class SitterProfileService {
       throw new ConflictException('You already have sitter profile');
     }
 
-    return this.databaseService.sitterProfile.create({
+    const created = await this.databaseService.sitterProfile.create({
       data: {
         userId,
         ...createSitterProfileDto,
       },
     });
+    return this.toResponse(created);
   }
 
   async getMySitterProfile(userId: number) {
-    return this.findSitterProfile(userId);
+    return this.toResponse(await this.findSitterProfile(userId));
   }
 
   async updateMySitterProfile(userId: number, updateSitterProfileDto: UpdateSitterProfileDto) {
     await this.findSitterProfile(userId);
 
-    return this.databaseService.sitterProfile.update({
+    const updated = await this.databaseService.sitterProfile.update({
       where: {
         userId,
       },
@@ -41,6 +42,7 @@ export class SitterProfileService {
         ...updateSitterProfileDto,
       },
     });
+    return this.toResponse(updated);
   }
 
   private async findSitterProfile(userId: number) {
@@ -55,5 +57,10 @@ export class SitterProfileService {
     }
 
     return sitterProfile;
+  }
+
+  /** Prisma returns decimals as objects that JSON turns into strings ("20.00"); the API gives plain numbers. */
+  private toResponse<T extends { hourlyRate: { toNumber(): number } | null }>(profile: T) {
+    return { ...profile, hourlyRate: profile.hourlyRate ? profile.hourlyRate.toNumber() : null };
   }
 }

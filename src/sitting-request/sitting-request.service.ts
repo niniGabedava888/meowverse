@@ -6,12 +6,12 @@ import {
 } from '@nestjs/common';
 import { Prisma } from 'generated/prisma/client';
 import { SittingRequestStatus } from 'generated/prisma/enums';
+import { DAY_MS, parseDay, startOfTodayUtc } from 'src/common/dates';
 import { DatabaseService } from 'src/core/database/database.service';
 import { StorageService } from 'src/core/storage/storage.service';
 import { CreateSittingRequestDto } from './dto/create-sitting-request.dto';
 
 const MAX_DAYS = 60;
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Statuses in which a request still "holds" its dates for the cat. */
 const ACTIVE_STATUSES = [SittingRequestStatus.OPEN, SittingRequestStatus.MATCHED];
@@ -21,18 +21,6 @@ const WITH_CAT = {
 } satisfies Prisma.SittingRequestInclude;
 
 type RequestWithCat = Prisma.SittingRequestGetPayload<{ include: typeof WITH_CAT }>;
-
-/**
- * Turns `YYYY-MM-DD` into a Date at UTC midnight, or throws.
- * `new Date('2026-02-31')` silently becomes March 3rd, so we convert back and compare.
- */
-function parseDay(value: string, field: string): Date {
-  const date = new Date(`${value}T00:00:00.000Z`);
-  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) {
-    throw new BadRequestException(`${field} is not a real calendar date`);
-  }
-  return date;
-}
 
 @Injectable()
 export class SittingRequestService {
@@ -135,7 +123,7 @@ export class SittingRequestService {
 
   private assertValidRange(startDate: Date, endDate: Date) {
     // One day of slack: "today" in UTC can still be yesterday for someone east of Greenwich.
-    const earliest = new Date(Math.floor(Date.now() / DAY_MS) * DAY_MS - DAY_MS);
+    const earliest = new Date(startOfTodayUtc().getTime() - DAY_MS);
     if (startDate < earliest) {
       throw new BadRequestException('startDate cannot be in the past');
     }
