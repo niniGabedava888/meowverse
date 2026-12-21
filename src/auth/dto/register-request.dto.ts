@@ -1,29 +1,22 @@
-/* eslint-disable @typescript-eslint/no-unsafe-call */
-/* eslint-disable @typescript-eslint/no-unsafe-return */
-import { Transform } from 'class-transformer';
-import {
-  IsEmail,
-  IsNotEmpty,
-  IsString,
-  MaxLength,
-  MinLength,
-} from 'class-validator';
+import { IsEmail, IsNotEmpty, IsString, MaxLength, MinLength } from 'class-validator';
+import { NormalizeEmail, Trim } from 'src/common/decorators/trim.decorator';
 
 export class RegisterRequestDto {
   @IsEmail()
   @IsNotEmpty()
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
-  @Transform(({ value }) => value.toLowerCase())
+  @NormalizeEmail()
   email: string;
 
   @IsString()
   @IsNotEmpty()
   @MaxLength(32)
+  @Trim()
   name: string;
 
   @IsNotEmpty()
   @IsString()
   @MaxLength(32)
+  @Trim()
   surname: string;
 
   @IsNotEmpty()

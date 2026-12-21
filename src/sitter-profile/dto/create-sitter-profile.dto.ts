@@ -1,4 +1,4 @@
-import { Transform, Type } from 'class-transformer';
+import { Type } from 'class-transformer';
 import {
   IsInt,
   IsNotEmpty,
@@ -10,25 +10,26 @@ import {
   Min,
   MinLength,
 } from 'class-validator';
+import { Trim } from 'src/common/decorators/trim.decorator';
 
 export class CreateSitterProfileDto {
   @IsString()
   @IsNotEmpty()
   @MinLength(10)
   @MaxLength(1000)
-  @Transform(({ value }) => value.trim())
+  @Trim()
   bio: string;
 
   @IsString()
   @IsNotEmpty()
   @MaxLength(100)
-  @Transform(({ value }) => value.trim())
+  @Trim()
   city: string;
 
   @IsOptional()
   @IsString()
   @MaxLength(255)
-  @Transform(({ value }) => value?.trim())
+  @Trim()
   address?: string;
 
   @Type(() => Number)

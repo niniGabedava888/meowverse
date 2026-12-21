@@ -1,16 +1,10 @@
-import { Transform } from 'class-transformer';
-import {
-  IsEmail,
-  IsNotEmpty,
-  IsString,
-  MaxLength,
-  MinLength,
-} from 'class-validator';
+import { IsEmail, IsNotEmpty, IsString, MaxLength, MinLength } from 'class-validator';
+import { NormalizeEmail } from 'src/common/decorators/trim.decorator';
 
 export class LoginRequestDto {
   @IsNotEmpty()
   @IsEmail()
-  @Transform(({ value }) => value.toLowerCase())
+  @NormalizeEmail()
   email: string;
 
   @IsNotEmpty()

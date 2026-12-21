@@ -10,6 +10,14 @@ export const envValidationSchema = Joi.object({
   PORT: Joi.number().port().default(3000),
   DATABASE_URL: Joi.string().required(),
   JWT_SECRET: Joi.string().required(),
+  // Access tokens are short-lived on purpose; the long session comes from the refresh token.
+  JWT_ACCESS_TTL: Joi.string()
+    .pattern(/^\d+\s?(s|m|h|d)$/)
+    .default('15m'),
+  REFRESH_TOKEN_TTL_DAYS: Joi.number().integer().min(1).max(365).default(30),
+
+  // Comma-separated list of frontend origins allowed to call the API (CORS).
+  CORS_ORIGINS: Joi.string().default('http://localhost:5173'),
 
   S3_BUCKET: Joi.string().allow('').optional(),
   S3_REGION: Joi.string().default('us-east-1'),

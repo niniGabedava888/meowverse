@@ -1,4 +1,4 @@
-import { CanActivate, Injectable, ExecutionContext, UnauthorizedException } from '@nestjs/common';
+import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
@@ -25,9 +25,8 @@ export class AuthGuard implements CanActivate {
 
     const token = authHeader.split(' ')[1];
     try {
-      const payload = await this.jwtService.verify(token, {
-        secret: process.env.JWT_SECRET,
-      });
+      // Secret and expiry come from the JwtModule configured in AuthModule.
+      const payload = await this.jwtService.verifyAsync(token);
       request.user = {
         ...payload,
         id: payload.sub,

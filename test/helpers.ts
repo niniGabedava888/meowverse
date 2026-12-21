@@ -12,6 +12,10 @@ export async function registerUser(label = 'user') {
     .send({ email, name: 'Test', surname: 'User', password: 'password123' })
     .expect(201);
 
-  const { accessToken, user } = res.body as { accessToken: string; user: { id: number } };
-  return { email, id: user.id, auth: { Authorization: `Bearer ${accessToken}` } };
+  const { accessToken, refreshToken, user } = res.body as {
+    accessToken: string;
+    refreshToken: string;
+    user: { id: number };
+  };
+  return { email, id: user.id, refreshToken, auth: { Authorization: `Bearer ${accessToken}` } };
 }

@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Patch, Post } from '@nestjs/common';
 import { SitterProfileService } from './sitter-profile.service';
 import { CurrentUser } from 'src/common/decorators/current-user.decorator';
-import { CreateSitterProfileDto } from './dto/create-sitter-profie.dto';
+import { CreateSitterProfileDto } from './dto/create-sitter-profile.dto';
 import { UpdateSitterProfileDto } from './dto/update-sitter-profile.dto';
 
 @Controller('sitter-profile')

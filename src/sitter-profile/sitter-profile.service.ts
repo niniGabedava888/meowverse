@@ -1,6 +1,6 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { DatabaseService } from 'src/core/database/database.service';
-import { CreateSitterProfileDto } from './dto/create-sitter-profie.dto';
+import { CreateSitterProfileDto } from './dto/create-sitter-profile.dto';
 import { UpdateSitterProfileDto } from './dto/update-sitter-profile.dto';
 
 @Injectable()

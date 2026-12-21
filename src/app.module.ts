@@ -6,7 +6,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { AuthGuard } from './common/guards/jwt-auth.guard';
 import { UsersModule } from './users/users.module';
 import { ConfigModule } from '@nestjs/config';
-import { JwtModule } from '@nestjs/jwt';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { CatModule } from './cat/cat.module';
 import { SitterProfileModule } from './sitter-profile/sitter-profile.module';
 import { StorageModule } from './core/storage/storage.module';
@@ -16,10 +16,15 @@ import { envValidationSchema } from './core/config/env.validation';
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true, validationSchema: envValidationSchema }),
+    // App-wide rate limit per IP; the auth endpoints set a stricter one. Off in e2e tests, which
+    // register many users in a few seconds from the same address.
+    ThrottlerModule.forRoot({
+      throttlers: [{ ttl: 60_000, limit: 120 }],
+      skipIf: () => process.env.NODE_ENV === 'test',
+    }),
     AuthModule,
     DatabaseModule,
     UsersModule,
-    JwtModule,
     CatModule,
     SitterProfileModule,
     StorageModule,
@@ -27,10 +32,8 @@ import { envValidationSchema } from './core/config/env.validation';
   ],
   controllers: [AppController],
   providers: [
-    {
-      provide: APP_GUARD,
-      useClass: AuthGuard,
-    },
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: AuthGuard },
   ],
 })
 export class AppModule {}

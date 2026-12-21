@@ -9,6 +9,10 @@ describe('Auth & users (e2e)', () => {
       .send({ email, password: 'password123' })
       .expect(201);
     expect(login.body.accessToken).toEqual(expect.any(String));
+    expect(login.body.refreshToken).toEqual(expect.any(String));
+    expect(Object.keys(login.body.user).sort()).toEqual(
+      ['createdAt', 'email', 'id', 'name', 'surname'].sort()
+    );
     expect(login.body.user).not.toHaveProperty('passwordHash');
     expect(login.body.user).not.toHaveProperty('profilePhotoKey');
 
