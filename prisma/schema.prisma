@@ -26,6 +26,7 @@ model User {
   cats Cat[]
   sitterProfile SitterProfile?
   refreshTokens RefreshToken[]
+  sittingRequests SittingRequest[]
 }
 
 // One row per issued refresh token. Only a SHA-256 hash is stored, never the token itself,
@@ -79,5 +80,40 @@ model Cat {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  sittingRequests SittingRequest[]
+
   @@index([ownerId])
+}
+
+enum SittingRequestStatus {
+  OPEN
+  MATCHED
+  COMPLETED
+  CANCELLED
+}
+
+// An owner asking for a sitter to visit their cat on a range of days.
+model SittingRequest {
+  id           Int                  @id @default(autoincrement())
+  ownerId      Int
+  owner        User                 @relation(fields: [ownerId], references: [id])
+  catId        Int
+  cat          Cat                  @relation(fields: [catId], references: [id])
+  // Whole days (no time of day), inclusive: a request for the 5th to the 7th covers three days.
+  startDate    DateTime             @db.Date
+  endDate      DateTime             @db.Date
+  visitsPerDay Int
+  pricePerDay  Decimal              @db.Decimal(10, 2)
+  // Public, so sitters can search by area.
+  city         String
+  // Private: only shown to the sitter once they are accepted.
+  address      String?
+  notes        String?
+  status       SittingRequestStatus @default(OPEN)
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+
+  @@index([ownerId])
+  @@index([catId])
+  @@index([status, city, startDate])
 }

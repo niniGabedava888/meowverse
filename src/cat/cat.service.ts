@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { DatabaseService } from 'src/core/database/database.service';
 import { StorageService, UploadPurpose } from 'src/core/storage/storage.service';
 import { CreateCatDto } from './dto/create-cat.dto';
@@ -64,7 +64,20 @@ export class CatService {
   async deleteCat(catId: number, userId: number) {
     await this.findCatById(catId, userId);
 
-    const cat = await this.databaseService.cat.delete({ where: { id: catId } });
+    // A request that is open or already matched with a sitter must not lose its cat.
+    const activeRequests = await this.databaseService.sittingRequest.count({
+      where: { catId, status: { in: ['OPEN', 'MATCHED'] } },
+    });
+    if (activeRequests > 0) {
+      throw new ConflictException('This cat has an active sitting request. Cancel it first.');
+    }
+
+    // Cancelled requests are just noise once the cat is gone; completed ones are kept as history,
+    // and the database then refuses the delete (see the Prisma filter) instead of erasing them.
+    const [, cat] = await this.databaseService.$transaction([
+      this.databaseService.sittingRequest.deleteMany({ where: { catId, status: 'CANCELLED' } }),
+      this.databaseService.cat.delete({ where: { id: catId } }),
+    ]);
     await this.storageService.deleteObject(cat.photoKey);
     return this.toResponse(cat);
   }
