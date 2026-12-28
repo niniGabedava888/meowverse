@@ -54,7 +54,12 @@ describe('Browsing requests as a sitter (e2e)', () => {
       vetName: 'Dr Secret',
       vetPhone: '+995 555 00 00 00',
     });
-    const requestId = await createRequest(owner.auth, catId, { city });
+    const requestId = await createRequest(owner.auth, catId, {
+      city,
+      latitude: 41.123456,
+      longitude: 44.654321,
+      timeWindows: ['MORNING'],
+    });
 
     const res = await browse(sitter.auth, { city }).expect(200);
     expect(res.body.total).toBe(1);
@@ -67,6 +72,7 @@ describe('Browsing requests as a sitter (e2e)', () => {
       endDate: day(8),
       visitsPerDay: 2,
       pricePerDay: 25,
+      timeWindows: ['MORNING'], // public: sitters need to know when visits are wanted
       cat: { name: 'Miso', breed: 'Maine Coon', photoUrl: null },
       owner: { name: 'Test', photoUrl: null },
     });
@@ -75,6 +81,8 @@ describe('Browsing requests as a sitter (e2e)', () => {
     const everything = JSON.stringify(res.body);
     for (const secret of [
       'Secret Street',
+      '41.123456', // coordinates are as private as the address
+      '44.654321',
       'Door code',
       'Heart pill',
       'Dr Secret',
@@ -87,6 +95,8 @@ describe('Browsing requests as a sitter (e2e)', () => {
       expect(everything).not.toContain(secret);
     }
     expect(item).not.toHaveProperty('address');
+    expect(item).not.toHaveProperty('latitude');
+    expect(item).not.toHaveProperty('longitude');
     expect(item).not.toHaveProperty('notes');
     expect(item.owner).not.toHaveProperty('id');
   });

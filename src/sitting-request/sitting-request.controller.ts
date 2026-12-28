@@ -6,12 +6,14 @@ import {
   HttpStatus,
   Param,
   ParseIntPipe,
+  Patch,
   Post,
   Query,
 } from '@nestjs/common';
 import { CurrentUser } from 'src/common/decorators/current-user.decorator';
 import { BrowseSittingRequestsDto } from './dto/browse-sitting-requests.dto';
 import { CreateSittingRequestDto } from './dto/create-sitting-request.dto';
+import { UpdateSittingRequestDto } from './dto/update-sitting-request.dto';
 import { SittingRequestBrowseService } from './sitting-request-browse.service';
 import { SittingRequestService } from './sitting-request.service';
 
@@ -47,6 +49,15 @@ export class SittingRequestController {
   @Get(':id')
   findOne(@CurrentUser() user: { id: number }, @Param('id', ParseIntPipe) id: number) {
     return this.sittingRequestService.findMineById(user.id, id);
+  }
+
+  @Patch(':id')
+  update(
+    @CurrentUser() user: { id: number },
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: UpdateSittingRequestDto
+  ) {
+    return this.sittingRequestService.update(user.id, id, body);
   }
 
   @Post(':id/cancel')

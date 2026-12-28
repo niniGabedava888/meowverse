@@ -1,5 +1,9 @@
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayUnique,
+  IsArray,
+  IsEnum,
   IsInt,
   IsNotEmpty,
   IsNumber,
@@ -10,6 +14,7 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
+import { TimeWindow } from 'generated/prisma/enums';
 import { Trim } from 'src/common/decorators/trim.decorator';
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
@@ -58,4 +63,29 @@ export class CreateSittingRequestDto {
   @MaxLength(1000)
   @Trim()
   notes?: string;
+
+  /**
+   * Where the cat lives, from the browser's "use my location" button or a map pin. Private, like
+   * the address. Send both or neither. (The JSON body already carries real numbers, so there is
+   * no `@Type` here: a string like "41.7" is rejected instead of silently converted.)
+   */
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 6 })
+  @Min(-90)
+  @Max(90)
+  latitude?: number;
+
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 6 })
+  @Min(-180)
+  @Max(180)
+  longitude?: number;
+
+  /** When in the day visits are wanted. Leave out for "flexible". */
+  @IsOptional()
+  @IsArray()
+  @ArrayUnique()
+  @ArrayMaxSize(3)
+  @IsEnum(TimeWindow, { each: true })
+  timeWindows?: TimeWindow[];
 }

@@ -19,3 +19,12 @@ export async function registerUser(label = 'user') {
   };
   return { email, id: user.id, refreshToken, auth: { Authorization: `Bearer ${accessToken}` } };
 }
+
+/** `YYYY-MM-DD` for today plus `offset` days (UTC, like the API). */
+export const day = (offset: number) =>
+  new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+
+export async function createCat(auth: Record<string, string>, name = 'Miso') {
+  const res = await api.post('/cats').set(auth).send({ name }).expect(201);
+  return res.body.id as number;
+}

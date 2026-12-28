@@ -11,7 +11,7 @@ import { BrowseSittingRequestsDto } from './dto/browse-sitting-requests.dto';
  *
  * These are allow-lists on purpose: a field is public only if it is named here. If someone adds a
  * column to the model later (say `accessCode`), it stays hidden until it is added to this list.
- * Deliberately left out until a sitter is accepted: address, notes, the owner's surname, email and
+ * Deliberately left out until a sitter is accepted: address, coordinates, notes, the owner's surname, email and
  * id, and the cat's medication and vet details.
  */
 const LIST_SELECT = {
@@ -21,6 +21,7 @@ const LIST_SELECT = {
   visitsPerDay: true,
   pricePerDay: true,
   city: true,
+  timeWindows: true,
   cat: {
     select: { name: true, breed: true, birthDate: true, sex: true, photoKey: true },
   },
