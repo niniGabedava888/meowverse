@@ -12,7 +12,7 @@ enum Sex {
   FEMALE
 }
 
-model User {         zsx
+model User {
   id              Int      @id @default(autoincrement())
   email           String   @unique
   name            String
@@ -29,6 +29,7 @@ model User {         zsx
   sittingRequests SittingRequest[]
   applications    Application[]
   offers          ApplicationOffer[]
+  notifications   Notification[]
 }
 
 // One row per issued refresh token. Only a SHA-256 hash is stored, never the token itself,
@@ -93,7 +94,7 @@ enum TimeWindow {
   AFTERNOON
   EVENING
 }
-vvxdxxenum SittingRequestStatus {
+enum SittingRequestStatus {
   OPEN
   MATCHED
   COMPLETED
@@ -152,6 +153,7 @@ model Application {
   sitter          User               @relation(fields: [sitterId], references: [id])
   status          ApplicationStatus  @default(PENDING)
   offers          ApplicationOffer[] @relation("OfferHistory")
+  notifications   Notification[]
   // The offer both sides agreed to. Set exactly when status is ACCEPTED (CHECK in the migration).
   acceptedOfferId Int?               @unique
   acceptedOffer   ApplicationOffer?  @relation("AcceptedOffer", fields: [acceptedOfferId], references: [id], onDelete: SetNull)
@@ -180,4 +182,28 @@ model ApplicationOffer {
   acceptedBy Application? @relation("AcceptedOffer")
 
   @@index([applicationId])
+}
+
+enum NotificationType {
+  APPLICATION_RECEIVED
+  COUNTER_OFFER
+  APPLICATION_ACCEPTED
+  APPLICATION_REJECTED
+  APPLICATION_WITHDRAWN
+}
+
+// Something that happened on an application, told to the OTHER side. Written in the same
+// transaction as the event, so there is never one without the other.
+model Notification {
+  id            Int              @id @default(autoincrement())
+  userId        Int
+  user          User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type          NotificationType
+  applicationId Int
+  application   Application      @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  readAt        DateTime?
+  createdAt     DateTime         @default(now())
+
+  @@index([userId, createdAt])
+  @@index([userId, readAt])
 }

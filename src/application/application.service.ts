@@ -5,7 +5,11 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from 'generated/prisma/client';
-import { ApplicationStatus, SittingRequestStatus } from 'generated/prisma/enums';
+import {
+  ApplicationStatus,
+  NotificationType,
+  SittingRequestStatus,
+} from 'generated/prisma/enums';
 import { startOfTodayUtc } from 'src/common/dates';
 import { DatabaseService } from 'src/core/database/database.service';
 import { StorageService } from 'src/core/storage/storage.service';
@@ -153,6 +157,13 @@ export class ApplicationService {
           },
           select: { id: true },
         });
+        await tx.notification.create({
+          data: {
+            userId: request.ownerId,
+            type: NotificationType.APPLICATION_RECEIVED,
+            applicationId: created.id,
+          },
+        });
         return created.id;
       });
     } catch (error) {
@@ -169,7 +180,7 @@ export class ApplicationService {
   /** A counter-offer: a NEW row; nothing is ever edited. Only on your turn. */
   async counter(userId: number, id: number, dto: CreateOfferDto) {
     await this.databaseService.$transaction(async (tx) => {
-      await this.requireParty(tx, id, userId);
+      const { sitterId, request } = await this.requireParty(tx, id, userId);
       // Only the application row is locked: two offers from the same person at once would both
       // pass the turn check below. Accept and reject lock it too, so they queue up with us. A
       // pending application implies an open request (every way of closing a request rejects its
@@ -198,6 +209,13 @@ export class ApplicationService {
           message: dto.message,
         },
       });
+      await tx.notification.create({
+        data: {
+          userId: userId === sitterId ? request.ownerId : sitterId,
+          type: NotificationType.COUNTER_OFFER,
+          applicationId: id,
+        },
+      });
     });
     return this.findOne(userId, id);
   }
@@ -209,7 +227,7 @@ export class ApplicationService {
    */
   async accept(userId: number, id: number, dto: AcceptApplicationDto) {
     await this.databaseService.$transaction(async (tx) => {
-      const { requestId } = await this.requireParty(tx, id, userId);
+      const { requestId, sitterId, request } = await this.requireParty(tx, id, userId);
 
       // Serialises with every other accept, cancel, edit and apply on this request.
       await tx.$queryRaw`SELECT id FROM "SittingRequest" WHERE id = ${requestId} FOR UPDATE`;
@@ -246,9 +264,26 @@ export class ApplicationService {
       if (matched.count === 0) {
         throw new ConflictException('This request is no longer open');
       }
-      await tx.application.updateMany({
+      // `updateManyAndReturn` hands back exactly the rows it changed, so only people who were
+      // really turned down get told.
+      const others = await tx.application.updateManyAndReturn({
         where: { requestId, id: { not: id }, status: ApplicationStatus.PENDING },
         data: { status: ApplicationStatus.REJECTED },
+        select: { id: true, sitterId: true },
+      });
+      await tx.notification.createMany({
+        data: [
+          {
+            userId: userId === sitterId ? request.ownerId : sitterId,
+            type: NotificationType.APPLICATION_ACCEPTED,
+            applicationId: id,
+          },
+          ...others.map((other) => ({
+            userId: other.sitterId,
+            type: NotificationType.APPLICATION_REJECTED,
+            applicationId: other.id,
+          })),
+        ],
       });
     });
     return this.findOne(userId, id);
@@ -273,7 +308,7 @@ export class ApplicationService {
   /** Reject or withdraw: both just end a pending application, they differ only in who may do it. */
   private async finish(userId: number, id: number, allowed: Role, to: ApplicationStatus) {
     await this.databaseService.$transaction(async (tx) => {
-      const { sitterId } = await this.requireParty(tx, id, userId);
+      const { sitterId, request } = await this.requireParty(tx, id, userId);
       const role: Role = sitterId === userId ? 'SITTER' : 'OWNER';
       if (role !== allowed) {
         throw new ForbiddenException(
@@ -290,6 +325,16 @@ export class ApplicationService {
       });
       this.assertPending(app.status);
       await tx.application.update({ where: { id }, data: { status: to } });
+      await tx.notification.create({
+        data: {
+          userId: role === 'OWNER' ? sitterId : request.ownerId,
+          type:
+            to === ApplicationStatus.REJECTED
+              ? NotificationType.APPLICATION_REJECTED
+              : NotificationType.APPLICATION_WITHDRAWN,
+          applicationId: id,
+        },
+      });
     });
   }
 
@@ -302,7 +347,7 @@ export class ApplicationService {
   private async requireParty(tx: Prisma.TransactionClient, id: number, userId: number) {
     const app = await tx.application.findFirst({
       where: this.partyWhere(id, userId),
-      select: { requestId: true, sitterId: true },
+      select: { requestId: true, sitterId: true, request: { select: { ownerId: true } } },
     });
     if (!app) {
       throw new NotFoundException('Application does not exist');
