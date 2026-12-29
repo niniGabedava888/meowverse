@@ -12,6 +12,7 @@ import { SitterProfileModule } from './sitter-profile/sitter-profile.module';
 import { StorageModule } from './core/storage/storage.module';
 import { UploadsModule } from './uploads/uploads.module';
 import { SittingRequestModule } from './sitting-request/sitting-request.module';
+import { ApplicationModule } from './application/application.module';
 import { envValidationSchema } from './core/config/env.validation';
 
 @Module({
@@ -31,6 +32,7 @@ import { envValidationSchema } from './core/config/env.validation';
     StorageModule,
     UploadsModule,
     SittingRequestModule,
+    ApplicationModule,
   ],
   controllers: [AppController],
   providers: [

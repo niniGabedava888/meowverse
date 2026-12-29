@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from 'generated/prisma/client';
-import { SittingRequestStatus } from 'generated/prisma/enums';
+import { ApplicationStatus, SittingRequestStatus } from 'generated/prisma/enums';
 import { DAY_MS, parseDay, startOfTodayUtc } from 'src/common/dates';
 import { DatabaseService } from 'src/core/database/database.service';
 import { StorageService } from 'src/core/storage/storage.service';
@@ -35,6 +35,11 @@ const NOT_CLEARABLE = [
 
 const WITH_CAT = {
   cat: { select: { id: true, name: true, photoKey: true } },
+  // How many sitters are waiting for an answer, so the owner's list can say "2 new applicants"
+  // without one extra request per row.
+  _count: {
+    select: { applications: { where: { status: ApplicationStatus.PENDING } } },
+  },
 } satisfies Prisma.SittingRequestInclude;
 
 type RequestWithCat = Prisma.SittingRequestGetPayload<{ include: typeof WITH_CAT }>;
@@ -124,6 +129,9 @@ export class SittingRequestService {
         throw new NotFoundException('Sitting request does not exist');
       }
       await this.lockOwnCat(tx, owned.catId, userId);
+      // Lock order is cat, then request. Taking the request lock also holds back new applications
+      // while we count the pending ones below, so none can slip in between the check and the write.
+      await tx.$queryRaw`SELECT id FROM "SittingRequest" WHERE id = ${id} FOR UPDATE`;
 
       const current = await tx.sittingRequest.findUniqueOrThrow({ where: { id } });
       if (current.status !== SittingRequestStatus.OPEN) {
@@ -140,9 +148,26 @@ export class SittingRequestService {
         await this.assertNoOverlap(tx, current.catId, startDate, endDate, id);
       }
 
-      // `status: OPEN` in the WHERE: a cancel does not take the cat lock, so it can slip in
-      // between our read and this write. Then 0 rows match and we report a conflict instead of
-      // quietly editing a cancelled request.
+      // Sitters who applied agreed to THESE dates, price and visits. Changing them under their
+      // feet would make their offers mean something else, so they are frozen while anyone is
+      // still negotiating. (Notes, address and time windows are free to change.)
+      const changesTerms =
+        (newStart !== undefined && startDate.getTime() !== current.startDate.getTime()) ||
+        (newEnd !== undefined && endDate.getTime() !== current.endDate.getTime()) ||
+        (rest.pricePerDay !== undefined && rest.pricePerDay !== Number(current.pricePerDay)) ||
+        (rest.visitsPerDay !== undefined && rest.visitsPerDay !== current.visitsPerDay);
+      if (changesTerms) {
+        const pending = await tx.application.count({
+          where: { requestId: id, status: ApplicationStatus.PENDING },
+        });
+        if (pending > 0) {
+          throw new ConflictException(
+            'Dates, price and visits are frozen while sitters have pending applications. Reject them first.'
+          );
+        }
+      }
+
+      // `status: OPEN` in the WHERE is a second line of defence behind the request lock above.
       const { count } = await tx.sittingRequest.updateMany({
         where: { id, ownerId: userId, status: SittingRequestStatus.OPEN },
         data: {
@@ -161,20 +186,31 @@ export class SittingRequestService {
   }
 
   async cancel(userId: number, id: number) {
-    const request = await this.getOwned(userId, id);
-    if (request.status !== SittingRequestStatus.OPEN) {
-      throw new ConflictException('Only open requests can be cancelled');
-    }
+    await this.databaseService.$transaction(async (tx) => {
+      // FOR UPDATE queues us behind (and in front of) every accept, apply and edit on this
+      // request, so a cancel and an acceptance can never both win. The ownership test is in the
+      // same statement, so someone else's request answers like a missing one.
+      const rows = await tx.$queryRaw<{ status: SittingRequestStatus }[]>`
+        SELECT status FROM "SittingRequest" WHERE id = ${id} AND "ownerId" = ${userId} FOR UPDATE
+      `;
+      if (rows.length === 0) {
+        throw new NotFoundException('Sitting request does not exist');
+      }
+      if (rows[0].status !== SittingRequestStatus.OPEN) {
+        throw new ConflictException('Only open requests can be cancelled');
+      }
 
-    // The `status: OPEN` in the WHERE makes this safe if two cancels (or a cancel and an
-    // acceptance) arrive at the same moment: only one of them can change the row.
-    const { count } = await this.databaseService.sittingRequest.updateMany({
-      where: { id, ownerId: userId, status: SittingRequestStatus.OPEN },
-      data: { status: SittingRequestStatus.CANCELLED },
+      await tx.sittingRequest.update({
+        where: { id },
+        data: { status: SittingRequestStatus.CANCELLED },
+      });
+      // Nobody should keep negotiating for a request that no longer exists. Same transaction:
+      // either the request is cancelled AND its applicants are told no, or neither happened.
+      await tx.application.updateMany({
+        where: { requestId: id, status: ApplicationStatus.PENDING },
+        data: { status: ApplicationStatus.REJECTED },
+      });
     });
-    if (count === 0) {
-      throw new ConflictException('Only open requests can be cancelled');
-    }
 
     return this.findMineById(userId, id);
   }
@@ -263,13 +299,14 @@ export class SittingRequestService {
 
   /** Plain dates (`YYYY-MM-DD`), numbers for price and position, and a signed photo URL instead of the key. */
   private async toResponse(request: RequestWithCat) {
-    const { cat, startDate, endDate, pricePerDay, latitude, longitude, ...rest } = request;
+    const { cat, _count, startDate, endDate, pricePerDay, latitude, longitude, ...rest } = request;
     const { photoKey, ...catRest } = cat;
     return {
       ...rest,
       startDate: startDate.toISOString().slice(0, 10),
       endDate: endDate.toISOString().slice(0, 10),
       pricePerDay: Number(pricePerDay),
+      pendingApplications: _count.applications,
       latitude: latitude === null ? null : Number(latitude),
       longitude: longitude === null ? null : Number(longitude),
       cat: { ...catRest, photoUrl: await this.storageService.getDownloadUrl(photoKey) },

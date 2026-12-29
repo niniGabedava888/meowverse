@@ -81,8 +81,22 @@ export class SittingRequestBrowseService {
       }),
     ]);
 
+    // One extra query for the whole page (not one per row): which of these did I already apply to?
+    const applied = await this.databaseService.application.findMany({
+      where: { sitterId: userId, requestId: { in: rows.map((row) => row.id) } },
+      select: { id: true, requestId: true, status: true },
+    });
+    const myApplication = new Map(
+      applied.map((a) => [a.requestId, { id: a.id, status: a.status }])
+    );
+
     return {
-      items: await Promise.all(rows.map((row) => this.toResponse(row))),
+      items: await Promise.all(
+        rows.map(async (row) => ({
+          ...(await this.toResponse(row)),
+          myApplication: myApplication.get(row.id) ?? null,
+        }))
+      ),
       total,
       page,
       limit,
@@ -99,7 +113,11 @@ export class SittingRequestBrowseService {
     if (!row) {
       throw new NotFoundException('Sitting request does not exist');
     }
-    return this.toResponse(row);
+    const mine = await this.databaseService.application.findUnique({
+      where: { requestId_sitterId: { requestId: id, sitterId: userId } },
+      select: { id: true, status: true },
+    });
+    return { ...(await this.toResponse(row)), myApplication: mine };
   }
 
   /** The one place that decides which requests a sitter may see. */
