@@ -51,12 +51,12 @@ export class CreateSittingRequestDto {
   @Trim()
   city: string;
 
-  /** Private: only shown to the accepted sitter later on. */
-  @IsOptional()
+  /** Private: only shown to the accepted sitter. Required: a sitter cannot visit without it. */
   @IsString()
+  @IsNotEmpty()
   @MaxLength(255)
   @Trim()
-  address?: string;
+  address: string;
 
   @IsOptional()
   @IsString()

@@ -18,6 +18,8 @@ model User {         zsx
   name            String
   surname         String
   passwordHash    String
+  // Private: only shown to the other side of an accepted application.
+  phone           String?
   // S3 object key (not a URL): the API turns it into a short-lived signed URL.
   profilePhotoKey String?
   createdAt       DateTime @default(now())

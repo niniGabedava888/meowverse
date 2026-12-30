@@ -17,6 +17,9 @@ const MAX_DAYS = 60;
 /** Statuses in which a request still "holds" its dates for the cat. */
 const ACTIVE_STATUSES = [SittingRequestStatus.OPEN, SittingRequestStatus.MATCHED];
 
+/** What the owner may still change once a sitter is accepted: how to get in, not the deal. */
+const EDITABLE_WHEN_MATCHED: string[] = ['address', 'notes'];
+
 /**
  * Columns that cannot be emptied. A PATCH body of `{ "city": null }` passes the DTO (PartialType
  * makes every field optional, and "optional" includes null), so the service refuses it instead of
@@ -28,6 +31,7 @@ const NOT_CLEARABLE = [
   'visitsPerDay',
   'pricePerDay',
   'city',
+  'address',
   'timeWindows',
   'latitude',
   'longitude',
@@ -101,7 +105,7 @@ export class SittingRequestService {
   }
 
   /**
-   * Edit an open request. Everything the owner may change is checked again against the values
+   * Edit an open request (or, once matched, only its address and notes). Everything the owner may change is checked again against the values
    * that stay the same: moving only `endDate` must still give a valid range with the old
    * `startDate`, and new dates must not collide with another request for the same cat.
    */
@@ -134,8 +138,17 @@ export class SittingRequestService {
       await tx.$queryRaw`SELECT id FROM "SittingRequest" WHERE id = ${id} FOR UPDATE`;
 
       const current = await tx.sittingRequest.findUniqueOrThrow({ where: { id } });
-      if (current.status !== SittingRequestStatus.OPEN) {
-        throw new ConflictException('Only open requests can be edited');
+      if (current.status === SittingRequestStatus.MATCHED) {
+        const locked = Object.entries(dto).some(
+          ([field, value]) => value !== undefined && !EDITABLE_WHEN_MATCHED.includes(field)
+        );
+        if (locked) {
+          throw new ConflictException(
+            'A sitter has been accepted: only the address and notes can change'
+          );
+        }
+      } else if (current.status !== SittingRequestStatus.OPEN) {
+        throw new ConflictException('This request can no longer be edited');
       }
 
       const startDate = newStart ? parseDay(newStart, 'startDate') : current.startDate;
@@ -167,9 +180,9 @@ export class SittingRequestService {
         }
       }
 
-      // `status: OPEN` in the WHERE is a second line of defence behind the request lock above.
+      // The status in the WHERE is a second line of defence behind the request lock above.
       const { count } = await tx.sittingRequest.updateMany({
-        where: { id, ownerId: userId, status: SittingRequestStatus.OPEN },
+        where: { id, ownerId: userId, status: current.status },
         data: {
           ...rest,
           ...(newStart && { startDate }),
@@ -178,7 +191,7 @@ export class SittingRequestService {
         },
       });
       if (count === 0) {
-        throw new ConflictException('Only open requests can be edited');
+        throw new ConflictException('This request has just changed. Reload and try again.');
       }
       return tx.sittingRequest.findUniqueOrThrow({ where: { id }, include: WITH_CAT });
     });

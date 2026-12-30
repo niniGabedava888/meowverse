@@ -108,6 +108,56 @@ export class ApplicationService {
     return this.toView(row, userId, true);
   }
 
+<<<<<<< Updated upstream
+=======
+  /**
+   * The private details: where to go and how to look after the cat. Only after acceptance, for
+   * the owner, and for the sitter until CARE_ACCESS_DAYS after the last day.
+   */
+  async findCareDetails(userId: number, id: number) {
+    // The earliest endDate that still lets the sitter in.
+    const earliestEndDate = new Date(startOfTodayUtc().getTime() - CARE_ACCESS_DAYS * DAY_MS);
+
+    // The whole rule lives in `where`: a row the user may not see is never even loaded.
+    const row = await this.databaseService.application.findFirst({
+      where: {
+        id,
+        status: ApplicationStatus.ACCEPTED,
+        OR: [
+          { request: { ownerId: userId } },
+          { sitterId: userId, request: { endDate: { gte: earliestEndDate } } },
+        ],
+      },
+      // Each field by name, so a private column added later is not exposed by accident.
+      select: {
+        sitter: { select: { name: true, phone: true } },
+        request: {
+          select: {
+            owner: { select: { name: true, phone: true } },
+            address: true,
+            notes: true,
+            cat: {
+              select: {
+                feedingInstructions: true,
+                medication: true,
+                temperament: true,
+                vetName: true,
+                vetPhone: true,
+              },
+            },
+          },
+        },
+      },
+    });
+    if (!row) {
+      throw new NotFoundException('Application does not exist');
+    }
+
+    const { address, notes, cat, owner } = row.request;
+    return { address, notes, cat, owner, sitter: row.sitter };
+  }
+
+>>>>>>> Stashed changes
   async apply(sitterId: number, requestId: number, dto: CreateApplicationDto) {
     let applicationId: number;
     try {

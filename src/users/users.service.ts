@@ -8,6 +8,7 @@ const PUBLIC_USER_FIELDS = {
   name: true,
   email: true,
   surname: true,
+  phone: true,
   profilePhotoKey: true,
 } as const;
 

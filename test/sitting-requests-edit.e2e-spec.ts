@@ -201,8 +201,8 @@ describe('Sitting requests: location, time windows, editing, concurrency (e2e)',
       await patch({ startDate: null }).expect(400);
       await patch({ timeWindows: null }).expect(400);
       await patch({ latitude: 41.7 }).expect(400);
-      const cleared = await patch({ address: null, notes: null }).expect(200); // these CAN be emptied
-      expect(cleared.body.address).toBeNull();
+      const cleared = await patch({ notes: null }).expect(200); // this CAN be emptied
+      expect(cleared.body.notes).toBeNull();
     });
 
     it('only for the owner, and only while the request is open', async () => {
