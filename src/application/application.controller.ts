@@ -50,6 +50,11 @@ export class ApplicationController {
     return this.applicationService.findOne(user.id, id);
   }
 
+  @Get('applications/:id/care-details')
+  careDetails(@CurrentUser() user: AuthUser, @Param('id', ParseIntPipe) id: number) {
+    return this.applicationService.findCareDetails(user.id, id);
+  }
+
   @Post('applications/:id/offers')
   counter(
     @CurrentUser() user: AuthUser,

@@ -5,12 +5,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from 'generated/prisma/client';
-import {
-  ApplicationStatus,
-  NotificationType,
-  SittingRequestStatus,
-} from 'generated/prisma/enums';
-import { startOfTodayUtc } from 'src/common/dates';
+import { ApplicationStatus, NotificationType, SittingRequestStatus } from 'generated/prisma/enums';
+import { DAY_MS, startOfTodayUtc } from 'src/common/dates';
 import { DatabaseService } from 'src/core/database/database.service';
 import { StorageService } from 'src/core/storage/storage.service';
 import { AcceptApplicationDto } from './dto/accept-application.dto';
@@ -18,6 +14,9 @@ import { CreateApplicationDto } from './dto/create-application.dto';
 import { CreateOfferDto } from './dto/create-offer.dto';
 
 type Role = 'SITTER' | 'OWNER';
+
+/** How long after the last day the sitter can still see the address. */
+const CARE_ACCESS_DAYS = 2;
 
 /** Everything a view of an application needs. Offers come oldest first, so the last one is the current terms. */
 const INCLUDE = {
@@ -110,6 +109,51 @@ export class ApplicationService {
       throw new NotFoundException('Application does not exist');
     }
     return this.toView(row, userId, true);
+  }
+
+  /**
+   * The private details: where to go and how to look after the cat. Only after acceptance, for
+   * the owner, and for the sitter until CARE_ACCESS_DAYS after the last day.
+   */
+  async findCareDetails(userId: number, id: number) {
+    // The earliest endDate that still lets the sitter in.
+    const earliestEndDate = new Date(startOfTodayUtc().getTime() - CARE_ACCESS_DAYS * DAY_MS);
+
+    // The whole rule lives in `where`: a row the user may not see is never even loaded.
+    const row = await this.databaseService.application.findFirst({
+      where: {
+        id,
+        status: ApplicationStatus.ACCEPTED,
+        OR: [
+          { request: { ownerId: userId } },
+          { sitterId: userId, request: { endDate: { gte: earliestEndDate } } },
+        ],
+      },
+      // Each field by name, so a private column added later is not exposed by accident.
+      select: {
+        request: {
+          select: {
+            address: true,
+            notes: true,
+            cat: {
+              select: {
+                feedingInstructions: true,
+                medication: true,
+                temperament: true,
+                vetName: true,
+                vetPhone: true,
+              },
+            },
+          },
+        },
+      },
+    });
+    if (!row) {
+      throw new NotFoundException('Application does not exist');
+    }
+
+    const { address, notes, cat } = row.request;
+    return { address, notes, cat };
   }
 
   async apply(sitterId: number, requestId: number, dto: CreateApplicationDto) {
