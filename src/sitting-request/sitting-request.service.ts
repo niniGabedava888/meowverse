@@ -5,7 +5,11 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from 'generated/prisma/client';
-import { ApplicationStatus, SittingRequestStatus } from 'generated/prisma/enums';
+import {
+  ApplicationStatus,
+  NotificationType,
+  SittingRequestStatus,
+} from 'generated/prisma/enums';
 import { DAY_MS, parseDay, startOfTodayUtc } from 'src/common/dates';
 import { DatabaseService } from 'src/core/database/database.service';
 import { StorageService } from 'src/core/storage/storage.service';
@@ -219,9 +223,17 @@ export class SittingRequestService {
       });
       // Nobody should keep negotiating for a request that no longer exists. Same transaction:
       // either the request is cancelled AND its applicants are told no, or neither happened.
-      await tx.application.updateMany({
+      const rejected = await tx.application.updateManyAndReturn({
         where: { requestId: id, status: ApplicationStatus.PENDING },
         data: { status: ApplicationStatus.REJECTED },
+        select: { id: true, sitterId: true },
+      });
+      await tx.notification.createMany({
+        data: rejected.map((application) => ({
+          userId: application.sitterId,
+          type: NotificationType.APPLICATION_REJECTED,
+          applicationId: application.id,
+        })),
       });
     });
 
